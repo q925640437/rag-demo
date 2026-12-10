@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>知库 · RAG 文档问答</title>
+  <style>
+    :root {
+      --paper: #f4f1e8;
+      --paper-deep: #e9e3d4;
+      --card: rgba(255, 253, 248, 0.86);
+      --card-solid: #fffdf8;
+      --ink: #1d2926;
+      --ink-soft: #5e6b65;
+      --ink-faint: #8d978f;
+      --line: rgba(29, 41, 38, 0.12);
+      --line-strong: rgba(29, 41, 38, 0.2);
+      --teal: #0e7468;
+      --teal-deep: #08564d;
+      --teal-soft: #dcece7;
+      --amber: #b86b16;
+      --amber-soft: #f8ead5;
+      --red: #a83f35;
+      --red-soft: #f9e5e1;
+      --shadow: 0 24px 70px rgba(47, 56, 48, 0.09), 0 2px 8px rgba(47, 56, 48, 0.05);
+      --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+      --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: var(--sans);
+      background:
+        radial-gradient(circle at 12% 4%, rgba(255, 255, 255, 0.95) 0, transparent 32%),
+        radial-gradient(circle at 86% 12%, rgba(215, 232, 222, 0.7) 0, transparent 34%),
+        radial-gradient(circle at 55% 100%, rgba(238, 218, 182, 0.42) 0, transparent 38%),
+        var(--paper);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.32;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E");
+      mix-blend-mode: multiply;
+      z-index: -1;
+    }
+
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    a { color: var(--teal-deep); }
+
+    .shell {
+      width: min(1240px, calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 30px 2px 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      color: inherit;
+      text-decoration: none;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      border-radius: 14px;
+      color: #f7f4e9;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.18), transparent 46%),
+        linear-gradient(145deg, var(--teal), var(--teal-deep));
+      box-shadow: 0 9px 24px rgba(14, 116, 104, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+
+    .brand-mark svg { width: 25px; height: 25px; }
+    .brand-title { display: flex; flex-direction: column; gap: 2px; }
+    .brand-title strong {
+      font-family: var(--serif);
+      font-size: 25px;
+      line-height: 1.1;
+      letter-spacing: 0.12em;
+      font-weight: 700;
+    }
+    .brand-title small {
+      color: var(--ink-soft);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .status-cluster { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 31px;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.62);
+      color: var(--ink-soft);
+      font-size: 12px;
+      line-height: 1;
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+    }
+    .pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--teal);
+      box-shadow: 0 0 0 4px rgba(14, 116, 104, 0.11);
+    }
+    .pill.is-offline .dot { background: var(--red); box-shadow: 0 0 0 4px rgba(168, 63, 53, 0.1); }
+    .pill.is-offline { color: var(--red); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      align-items: start;
+      gap: 20px;
+      padding-bottom: 28px;
+    }
+
+    .panel {
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.74);
+      border-radius: var(--radius);
+      background: var(--card);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      overflow: hidden;
+    }
+
+    .panel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(29, 41, 38, 0.035);
+    }
+
+    .index-panel { padding: 24px; position: sticky; top: 18px; }
+    .chat-panel { min-height: 690px; display: flex; flex-direction: column; }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--teal);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .kicker::before { content: ""; width: 18px; height: 1px; background: currentColor; opacity: 0.6; }
+    .panel-head h1, .panel-head h2 {
+      margin: 9px 0 0;
+      font-family: var(--serif);
+      font-size: 27px;
+      line-height: 1.25;
+      letter-spacing: 0.035em;
+      font-weight: 700;
+    }
+    .head-note { color: var(--ink-faint); font-size: 11px; line-height: 1.6; text-align: right; max-width: 120px; }
+
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 20px 0 9px;
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .section-label span { color: var(--ink-faint); font-size: 10px; font-weight: 400; }
+
+    .dropzone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 144px;
+      padding: 18px;
+      border: 1.5px dashed rgba(14, 116, 104, 0.34);
+      border-radius: 16px;
+      background:
+        linear-gradient(135deg, rgba(220, 236, 231, 0.44), rgba(255, 253, 248, 0.5));
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+      outline: none;
+    }
+    .dropzone:hover, .dropzone:focus-visible, .dropzone.is-dragging {
+      border-color: var(--teal);
+      background: linear-gradient(135deg, rgba(220, 236, 231, 0.82), rgba(255, 253, 248, 0.72));
+    }
+    .dropzone:focus-visible { box-shadow: 0 0 0 4px rgba(14, 116, 104, 0.12); }
+    .dropzone.is-dragging { transform: translateY(-1px); }
+    .dropzone.is-disabled { opacity: 0.58; pointer-events: none; }
+    .drop-icon {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      color: var(--teal);
+      background: #fffdf8;
+      box-shadow: 0 5px 14px rgba(29, 41, 38, 0.08);
+    }
+    .drop-icon svg { width: 20px; height: 20px; }
+    .drop-title { font-size: 13px; font-weight: 600; }
+    .drop-sub { color: var(--ink-faint); font-size: 11px; line-height: 1.6; }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0 0;
+      padding: 0;
+      list-style: none;
+      max-height: 145px;
+      overflow: auto;
+    }
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255, 253, 248, 0.68);
+      min-width: 0;
+    }
+    .file-type {
+      flex: none;
+      width: 29px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      color: var(--teal-deep);
+      background: var(--teal-soft);
+      font-family: var(--mono);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .file-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11.5px;
+    }
+    .file-size { flex: none; color: var(--ink-faint); font-family: var(--mono); font-size: 9px; }
+    .file-remove {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink-faint);
+      cursor: pointer;
+    }
+    .file-remove:hover { color: var(--red); background: var(--red-soft); }
+    .file-remove svg { width: 12px; height: 12px; }
+
+    .field { display: flex; flex-direction: column; gap: 7px; }
+    .field-label { color: var(--ink-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; }
+    .field-row { display: flex; gap: 8px; }
+    .text-input {
+      width: 100%;
+      min-height: 40px;
+      padding: 9px 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: rgba(255, 253, 248, 0.88);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .text-input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(14, 116, 104, 0.11); }
+    .field-hint { margin: 7px 0 0; color: var(--ink-faint); font-size: 10.5px; line-height: 1.7; }
+
+    .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 17px; }
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 43px;
+      padding: 10px 16px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+      cursor: pointer;
+      transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease, opacity 140ms ease;
+      overflow: hidden;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { cursor: not-allowed; opacity: 0.5; transform: none; }
+    .btn-primary {
+      color: #f8f5ec;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 52%),
+        linear-gradient(135deg, var(--teal), var(--teal-deep));
+      box-shadow: 0 8px 20px rgba(14, 116, 104, 0.19), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 11px 25px rgba(14, 116, 104, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+    .btn-secondary {
+      color: var(--ink-soft);
+      background: rgba(255, 253, 248, 0.58);
+      border-color: var(--line-strong);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--card-solid); color: var(--ink); }
+    .btn svg { width: 15px; height: 15px; flex: none; }
+    .btn.is-loading .btn-label { opacity: 0.48; }
+    .btn.is-loading::after {
+      content: "";
+      position: absolute;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      animation: spin 0.7s linear infinite;
+    }
+
+    .message {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font-size: 11.5px;
+      line-height: 1.65;
+      word-break: break-word;
+    }
+    .message.info { color: var(--teal-deep); background: rgba(220, 236, 231, 0.56); border-color: rgba(14, 116, 104, 0.14); }
+    .message.success { color: var(--teal-deep); background: rgba(220, 236, 231, 0.72); border-color: rgba(14, 116, 104, 0.2); }
+    .message.warn { color: #80521b; background: rgba(248, 234, 213, 0.8); border-color: rgba(184, 107, 22, 0.18); }
+    .message.error { color: var(--red); background: rgba(249, 229, 225, 0.8); border-color: rgba(168, 63, 53, 0.18); }
+    [hidden] { display: none !important; }
+
+    .chat-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: 4px 26px 0;
+      min-height: 0;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 20px 60px;
+      min-height: 400px;
+    }
+    .empty-glyph {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 22px;
+      border-radius: 50%;
+      color: var(--teal);
+      background: radial-gradient(circle at 35% 28%, #fffdf8, rgba(220, 236, 231, 0.74));
+      border: 1px solid rgba(14, 116, 104, 0.13);
+      box-shadow: 0 13px 38px rgba(14, 116, 104, 0.1);
+    }
+    .empty-glyph::before, .empty-glyph::after {
+      content: "";
+      position: absolute;
+      border: 1px solid rgba(14, 116, 104, 0.11);
+      border-radius: 50%;
+      inset: -10px;
+    }
+    .empty-glyph::after { inset: -20px; opacity: 0.65; }
+    .empty-glyph svg { width: 33px; height: 33px; }
+    .empty-state h3 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 23px;
+      letter-spacing: 0.04em;
+      font-weight: 700;
+    }
+    .empty-state > p {
+      max-width: 440px;
+      margin: 10px auto 0;
+      color: var(--ink-soft);
+      font-size: 12.5px;
+      line-height: 1.85;
+    }
+    .empty-points { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 20px; }
+    .empty-points span {
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.5);
+      color: var(--ink-faint);
+      font-size: 10px;
+    }
+
+    .result { padding: 4px 0 18px; }
+    .question-bubble {
+      display: flex;
+      justify-content: flex-end;
+      margin: 10px 0 22px;
+    }
+    .question-bubble p {
+      margin: 0;
+      max-width: min(86%, 620px);
+      padding: 11px 15px;
+      border-radius: 15px 15px 3px 15px;
+      color: #f9f6ed;
+      background: linear-gradient(135deg, #2a4742, #1d3531);
+      font-size: 13px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      box-shadow: 0 6px 16px rgba(29, 41, 38, 0.13);
+    }
+
+    .answer-card {
+      position: relative;
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 253, 248, 0.6));
+      box-shadow: 0 6px 24px rgba(47, 56, 48, 0.045);
+    }
+    .answer-card::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 19px;
+      bottom: 19px;
+      width: 3px;
+      border-radius: 0 4px 4px 0;
+      background: var(--teal);
+      opacity: 0.68;
+    }
+    .answer-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      color: var(--ink-faint);
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+    .answer-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--teal); }
+    .answer-text {
+      font-family: var(--serif);
+      font-size: 15.5px;
+      line-height: 1.95;
+      letter-spacing: 0.012em;
+      overflow-wrap: anywhere;
+    }
+    .answer-text strong { font-weight: 700; }
+    .cite {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      margin: 0 2px;
+      padding: 0 4px;
+      border: 0;
+      border-radius: 5px;
+      color: var(--teal-deep);
+      background: var(--teal-soft);
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1;
+      vertical-align: 2px;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .cite:hover { background: var(--teal); color: #fff; }
+    .answer-foot {
+      margin-top: 13px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line);
+      color: var(--ink-faint);
+      font-size: 9.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .no-match {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      padding: 20px 22px;
+      border: 1px solid rgba(184, 107, 22, 0.16);
+      border-radius: 17px;
+      background: rgba(248, 234, 213, 0.48);
+    }
+    .no-match-icon {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--amber);
+      background: rgba(255, 253, 248, 0.82);
+    }
+    .no-match-icon svg { width: 17px; height: 17px; }
+    .no-match h4 { margin: 1px 0 5px; font-family: var(--serif); font-size: 17px; }
+    .no-match p { margin: 0; color: #7d5c32; font-size: 11.5px; line-height: 1.75; }
+
+    .source-block { margin-top: 24px; }
+    .source-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .source-head h4 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 16px;
+      letter-spacing: 0.04em;
+    }
+    .source-head span { color: var(--ink-faint); font-family: var(--mono); font-size: 9px; letter-spacing: 0.05em; }
+    .source-list { display: flex; flex-direction: column; gap: 7px; }
+    .source {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255, 253, 248, 0.6);
+      overflow: hidden;
+      transition: border-color 180ms ease, background 180ms ease;
+    }
+    .source[open] { background: rgba(255, 253, 248, 0.92); border-color: rgba(14, 116, 104, 0.2); }
+    .source.flash { animation: flash 1.15s ease; }
+    .source summary {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 12px;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    .source summary::-webkit-details-marker { display: none; }
+    .source summary:focus-visible { outline: 2px solid rgba(14, 116, 104, 0.35); outline-offset: -2px; }
+    .source-rank {
+      flex: none;
+      min-width: 24px;
+      height: 21px;
+      display: grid;
+      place-items: center;
+      padding-inline: 4px;
+      border-radius: 6px;
+      color: var(--teal-deep);
+      background: var(--teal-soft);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 700;
+    }
+    .source-file {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .source-meta { flex: none; color: var(--ink-faint); font-family: var(--mono); font-size: 9px; }
+    .score {
+      flex: none;
+      min-width: 45px;
+      text-align: right;
+      color: var(--teal-deep);
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+    .source-body {
+      margin: 0;
+      padding: 2px 14px 14px 45px;
+      color: var(--ink-soft);
+      font-size: 12px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .composer-wrap { padding: 0 26px 24px; margin-top: auto; }
+    .composer {
+      position: relative;
+      padding: 7px;
+      border: 1px solid var(--line-strong);
+      border-radius: 17px;
+      background: rgba(255, 253, 248, 0.9);
+      box-shadow: 0 8px 26px rgba(47, 56, 48, 0.07);
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .composer:focus-within {
+      border-color: rgba(14, 116, 104, 0.48);
+      box-shadow: 0 9px 30px rgba(14, 116, 104, 0.09), 0 0 0 3px rgba(14, 116, 104, 0.06);
+    }
+    .composer textarea {
+      display: block;
+      width: 100%;
+      min-height: 70px;
+      max-height: 190px;
+      resize: vertical;
+      padding: 9px 10px 7px;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--ink);
+      font-size: 13.5px;
+      line-height: 1.75;
+    }
+    .composer textarea::placeholder { color: #a0a89f; }
+    .composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 3px 3px 1px 10px;
+    }
+    .composer-hint { color: var(--ink-faint); font-size: 9.5px; line-height: 1.5; }
+    .ask-btn { min-height: 36px; min-width: 84px; padding: 7px 14px; border-radius: 9px; font-size: 11.5px; }
+    .ask-btn svg { width: 13px; height: 13px; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 2px 28px;
+      color: var(--ink-faint);
+      font-size: 10px;
+      line-height: 1.7;
+    }
+    .footer span:last-child { font-family: var(--mono); font-size: 9px; letter-spacing: 0.04em; }
+
+    .error-card {
+      padding: 18px 20px;
+      border: 1px solid rgba(168, 63, 53, 0.18);
+      border-radius: 15px;
+      background: rgba(249, 229, 225, 0.58);
+      color: var(--red);
+      font-size: 12px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+    .error-card strong { display: block; margin-bottom: 3px; font-family: var(--serif); font-size: 15px; }
+
+    .loading-card { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255, 253, 248, 0.64); }
+    .loading-row { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); font-size: 12px; }
+    .loading-dots { display: inline-flex; gap: 4px; }
+    .loading-dots i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--teal);
+      animation: bounce 1.1s infinite ease-in-out;
+    }
+    .loading-dots i:nth-child(2) { animation-delay: 0.13s; }
+    .loading-dots i:nth-child(3) { animation-delay: 0.26s; }
+    .loading-bar {
+      position: relative;
+      height: 2px;
+      margin-top: 18px;
+      border-radius: 2px;
+      background: var(--paper-deep);
+      overflow: hidden;
+    }
+    .loading-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 38%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, transparent, var(--teal), transparent);
+      animation: sweep 1.3s infinite ease-in-out;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-3px); opacity: 1; } }
+    @keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+    @keyframes flash {
+      0% { box-shadow: 0 0 0 0 rgba(14, 116, 104, 0.3); }
+      35% { box-shadow: 0 0 0 4px rgba(14, 116, 104, 0.14); }
+      100% { box-shadow: 0 0 0 0 rgba(14, 116, 104, 0); }
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .index-panel { position: static; }
+      .chat-panel { min-height: 620px; }
+      .empty-state { min-height: 330px; }
+    }
+
+    @media (max-width: 640px) {
+      .shell { width: min(100% - 24px, 1240px); }
+      .topbar { padding: 20px 2px 17px; align-items: flex-start; }
+      .brand-mark { width: 39px; height: 39px; border-radius: 12px; }
+      .brand-title strong { font-size: 22px; }
+      .brand-title small { font-size: 9px; }
+      .status-cluster { max-width: 48%; }
+      .pill { font-size: 10px; padding: 5px 9px; }
+      .panel { border-radius: 18px; }
+      .index-panel { padding: 19px; }
+      .chat-body { padding: 4px 17px 0; }
+      .composer-wrap { padding: 0 17px 17px; }
+      .panel-head h1, .panel-head h2 { font-size: 23px; }
+      .head-note { display: none; }
+      .answer-card { padding: 17px; }
+      .answer-text { font-size: 14.5px; }
+      .source-body { padding-left: 14px; }
+      .source-meta { display: none; }
+      .footer { flex-direction: column; align-items: flex-start; gap: 5px; }
+      .composer-hint span { display: none; }
+      .empty-state { padding-top: 28px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar shell">
+    <a class="brand" href="/" aria-label="知库首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"></path>
+          <path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"></path>
+          <path d="M8 7h8M8 10.5h5"></path>
+        </svg>
+      </span>
+      <span class="brand-title">
+        <strong>知库</strong>
+        <small>Grounded Document Q&amp;A</small>
+      </span>
+    </a>
+    <div class="status-cluster">
+      <span class="pill" id="providerPill" title="当前生成模型">连接中…</span>
+      <span class="pill" id="chunkPill" title="当前索引切片数"><span class="dot"></span><span id="chunkText">索引 0 块</span></span>
+    </div>
+  </header>
+
+  <main class="layout shell">
+    <section class="panel index-panel" aria-labelledby="libraryTitle">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">01 / Library</div>
+          <h1 id="libraryTitle">文档入库</h1>
+        </div>
+        <div class="head-note">PDF · DOCX · TXT<br />本地解析与向量化</div>
+      </div>
+
+      <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="选择或拖入文档">
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4"></path>
+            <path d="m7 9 5-5 5 5"></path>
+            <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"></path>
+          </svg>
+        </span>
+        <span class="drop-title">拖入文件，或点击选择</span>
+        <span class="drop-sub">支持 PDF / DOCX / TXT，单文件不超过 50 MB</span>
+        <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt" hidden />
+      </div>
+
+      <ul class="file-list" id="fileList" aria-label="待上传文件"></ul>
+
+      <div class="section-label">索引设置 <span>递归读取子目录</span></div>
+      <div class="field">
+        <label class="field-label" for="dirInput">文档目录</label>
+        <input class="text-input" id="dirInput" type="text" value="data" spellcheck="false" autocomplete="off" />
+        <p class="field-hint">上传的文件会保存到 <code>data/uploads</code>，然后索引整个 <code>data/</code>。也可以直接填其他项目内目录。</p>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="uploadBtn" type="button" disabled>
+          <span class="btn-label">上传并重建索引</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path>
+          </svg>
+        </button>
+        <button class="btn btn-secondary" id="indexBtn" type="button">
+          <span class="btn-label">仅重建已有文档索引</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 11a8.1 8.1 0 0 0-14.9-4M4 5v6h6"></path>
+            <path d="M4 13a8.1 8.1 0 0 0 14.9 4M20 19v-6h-6"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="message" id="indexMsg" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <section class="panel chat-panel" aria-labelledby="chatTitle">
+      <div class="panel-head" style="padding: 24px 26px 18px; margin-bottom: 0;">
+        <div>
+          <div class="kicker">02 / Ask</div>
+          <h2 id="chatTitle">向文档提问</h2>
+        </div>
+        <div class="head-note">先检索，再回答<br />每条结论标注出处</div>
+      </div>
+
+      <div class="chat-body" id="chatBody">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.2 9.2 0 0 1-3.8-.8L3 21l1.9-5a8.3 8.3 0 0 1-1-4.5 8.4 8.4 0 0 1 8.5-7.9 8.4 8.4 0 0 1 8.6 7.9Z"></path>
+              <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"></path>
+            </svg>
+          </div>
+          <h3>让答案有据可查</h3>
+          <p>先建立索引，再针对文档内容提问。我会先做向量检索，只依据命中的片段作答；相似度不足时直接拒答，不凭空发挥。</p>
+          <div class="empty-points">
+            <span>余弦相似度阈值</span>
+            <span>出处可展开核对</span>
+            <span>DeepSeek / 本地模型</span>
+          </div>
+        </div>
+
+        <div class="result" id="result" aria-live="polite" hidden></div>
+      </div>
+
+      <div class="composer-wrap">
+        <form class="composer" id="askForm">
+          <label for="questionInput" style="position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);">输入问题</label>
+          <textarea id="questionInput" rows="3" maxlength="2000" placeholder="例如：这份文档的核心结论是什么？请标注依据。"></textarea>
+          <div class="composer-footer">
+            <span class="composer-hint"><span>Enter 发送 · Shift + Enter 换行</span></span>
+            <button class="btn btn-primary ask-btn" id="askBtn" type="submit">
+              <span class="btn-label">提问</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m5 12 14-7-4 14-3-6-7-1Z"></path>
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer shell">
+    <span>答案由模型基于已索引资料生成，请结合出处核对；相似度不足时会拒绝回答。</span>
+    <span>FastAPI · ChromaDB · BGE-small-zh</span>
+  </footer>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const state = {
+        files: [],
+        busy: false,
+        sources: [],
+      };
+
+      const $ = (selector) => document.querySelector(selector);
+      const dropzone = $("#dropzone");
+      const fileInput = $("#fileInput");
+      const fileList = $("#fileList");
+      const dirInput = $("#dirInput");
+      const uploadBtn = $("#uploadBtn");
+      const indexBtn = $("#indexBtn");
+      const indexMsg = $("#indexMsg");
+      const providerPill = $("#providerPill");
+      const chunkPill = $("#chunkPill");
+      const chunkText = $("#chunkText");
+      const askForm = $("#askForm");
+      const questionInput = $("#questionInput");
+      const askBtn = $("#askBtn");
+      const result = $("#result");
+      const emptyState = $("#emptyState");
+
+      const ACCEPTED = new Set([".pdf", ".docx", ".txt"]);
+      const MAX_SIZE = 50 * 1024 * 1024;
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+        return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      }
+
+      function extensionOf(name) {
+        const dot = name.lastIndexOf(".");
+        return dot >= 0 ? name.slice(dot).toLowerCase() : "";
+      }
+
+      function baseName(name) {
+        return name.split(/[\\/]/).pop() || name;
+      }
+
+      function detailMessage(detail, status) {
+        if (Array.isArray(detail)) {
+          return detail.map((item) => {
+            const where = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "";
+            return `${where ? where + "：" : ""}${item.msg || "参数不合法"}`;
+          }).join("；");
+        }
+        if (detail && typeof detail === "object") {
+          return detail.message || JSON.stringify(detail);
+        }
+        return detail || `请求失败（HTTP ${status}）`;
+      }
+
+      async function api(path, options = {}) {
+        let response;
+        try {
+          response = await fetch(path, options);
+        } catch (error) {
+          throw new Error("无法连接服务，请确认 uvicorn 已启动。");
+        }
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (error) {
+          data = {};
+        }
+        if (!response.ok) {
+          throw new Error(detailMessage(data.detail, response.status));
+        }
+        return data;
+      }
+
+      function syncButtons() {
+        uploadBtn.disabled = state.busy || state.files.length === 0;
+        indexBtn.disabled = state.busy;
+        askBtn.disabled = state.busy;
+        fileInput.disabled = state.busy;
+        dropzone.classList.toggle("is-disabled", state.busy);
+      }
+
+      function setBusy(value) {
+        state.busy = value;
+        syncButtons();
+      }
+
+      function setLoading(button, value) {
+        button.classList.toggle("is-loading", value);
+        button.setAttribute("aria-busy", value ? "true" : "false");
+      }
+
+      function showMessage(kind, text) {
+        indexMsg.hidden = false;
+        indexMsg.className = `message ${kind}`;
+        indexMsg.textContent = text;
+      }
+
+      function addFiles(fileArray) {
+        const existing = new Set(state.files.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
+        const rejected = [];
+        let added = 0;
+
+        for (const file of fileArray) {
+          const name = baseName(file.name);
+          const ext = extensionOf(name);
+          if (!ACCEPTED.has(ext)) {
+            rejected.push(`${name}（类型不支持）`);
+            continue;
+          }
+          if (file.size > MAX_SIZE) {
+            rejected.push(`${name}（超过 50 MB）`);
+            continue;
+          }
+          const key = `${name}:${file.size}:${file.lastModified}`;
+          if (existing.has(key)) continue;
+          existing.add(key);
+          state.files.push(file);
+          added += 1;
+        }
+
+        renderFiles();
+        if (rejected.length) {
+          showMessage("warn", `已忽略：${rejected.join("、")}`);
+        } else if (added > 0) {
+          indexMsg.hidden = true;
+        }
+      }
+
+      function renderFiles() {
+        fileList.innerHTML = state.files.map((file, index) => {
+          const ext = extensionOf(file.name).replace(".", "").toUpperCase() || "FILE";
+          return `
+            <li class="file-item">
+              <span class="file-type">${escapeHtml(ext)}</span>
+              <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(baseName(file.name))}</span>
+              <span class="file-size">${formatBytes(file.size)}</span>
+              <button class="file-remove" type="button" data-index="${index}" aria-label="移除 ${escapeHtml(file.name)}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18"></path>
+                </svg>
+              </button>
+            </li>`;
+        }).join("");
+        syncButtons();
+      }
+
+      async function refreshHealth() {
+        try {
+          const data = await api("/health");
+          const providerName = data.provider === "deepseek" ? "DeepSeek" : "本地模型";
+          providerPill.textContent = `${providerName} · ${data.model}`;
+          providerPill.title = `provider=${data.provider}；model=${data.model}`;
+          providerPill.classList.remove("is-offline");
+          chunkText.textContent = `索引 ${Number(data.indexed_chunks || 0).toLocaleString("zh-CN")} 块`;
+          chunkPill.classList.remove("is-offline");
+        } catch (error) {
+          providerPill.textContent = "服务未连接";
+          providerPill.classList.add("is-offline");
+          chunkText.textContent = "索引 --";
+          chunkPill.classList.add("is-offline");
+        }
+      }
+
+      async function runIndex(button) {
+        const dir = dirInput.value.trim() || "data";
+        setBusy(true);
+        setLoading(button, true);
+        showMessage("info", "正在解析文档并生成向量，首次运行需要加载模型，请耐心等待…");
+        try {
+          const data = await api("/index", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dir }),
+          });
+          const skipped = Array.isArray(data.skipped) ? data.skipped : [];
+          let text = `索引完成：${data.files} 个文件，${data.chunks.toLocaleString("zh-CN")} 个切块。`;
+          if (skipped.length) {
+            text += ` 已跳过 ${skipped.length} 个文件：${skipped.map((item) => item.file).join("、")}`;
+          }
+          showMessage(skipped.length ? "warn" : "success", text);
+          await refreshHealth();
+          return true;
+        } catch (error) {
+          showMessage("error", error.message);
+          return false;
+        } finally {
+          setLoading(button, false);
+          setBusy(false);
+        }
+      }
+
+      async function uploadAndIndex() {
+        if (!state.files.length || state.busy) return;
+        const form = new FormData();
+        state.files.forEach((file) => form.append("files", file, baseName(file.name)));
+
+        setBusy(true);
+        setLoading(uploadBtn, true);
+        showMessage("info", `正在上传 ${state.files.length} 个文件…`);
+        try {
+          const uploaded = await api("/upload", { method: "POST", body: form });
+          state.files = [];
+          fileInput.value = "";
+          renderFiles();
+          showMessage("info", `已保存 ${uploaded.saved.length} 个文件到 ${uploaded.upload_dir}，开始重建索引…`);
+          setLoading(uploadBtn, false);
+          await runIndex(uploadBtn);
+        } catch (error) {
+          // runIndex 内部会展示索引错误，这里只会在上传阶段失败时进入。
+          showMessage("error", error.message);
+        } finally {
+          setLoading(uploadBtn, false);
+          setBusy(false);
+        }
+      }
+
+      async function buildIndexOnly() {
+        if (state.busy) return;
+        await runIndex(indexBtn);
+      }
+
+      function questionBubble(question) {
+        return `<div class="question-bubble"><p>${escapeHtml(question)}</p></div>`;
+      }
+
+      function renderLoading(question) {
+        emptyState.hidden = true;
+        result.hidden = false;
+        result.innerHTML = `
+          ${questionBubble(question)}
+          <div class="loading-card" role="status">
+            <div class="loading-row">
+              <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>正在检索资料并组织答案…</span>
+            </div>
+            <div class="loading-bar" aria-hidden="true"></div>
+          </div>`;
+        scrollResultIntoView();
+      }
+
+      function formatAnswer(text, sourceCount) {
+        const escaped = escapeHtml(text);
+        const withCitations = escaped.replace(/\[(\d{1,2})\]/g, (match, value) => {
+          const number = Number(value);
+          if (number >= 1 && number <= sourceCount) {
+            return `<button class="cite" type="button" data-source="${number}" title="查看资料 ${number}">[${number}]</button>`;
+          }
+          return match;
+        });
+        return withCitations.replace(/\n/g, "<br />");
+      }
+
+      function renderSources(sources) {
+        if (!sources.length) return "";
+        const items = sources.map((source, index) => {
+          const number = index + 1;
+          const score = (Number(source.score || 0) * 100).toFixed(1);
+          return `
+            <details class="source" id="source-${number}">
+              <summary>
+                <span class="source-rank">[${number}]</span>
+                <span class="source-file" title="${escapeHtml(source.file)}">${escapeHtml(source.file)}</span>
+                <span class="source-meta">chunk ${escapeHtml(source.chunk_id)}</span>
+                <span class="score">${score}%</span>
+              </summary>
+              <p class="source-body">${escapeHtml(source.text || "")}</p>
+            </details>`;
+        }).join("");
+
+        return `
+          <section class="source-block" aria-label="答案出处">
+            <div class="source-head">
+              <h4>出处</h4>
+              <span>${sources.length} 个命中片段 · 点击展开</span>
+            </div>
+            <div class="source-list">${items}</div>
+          </section>`;
+      }
+
+      function renderAnswer(question, data) {
+        const sources = Array.isArray(data.sources) ? data.sources : [];
+        const answer = String(data.answer || "").trim();
+        state.sources = sources;
+        emptyState.hidden = true;
+        result.hidden = false;
+
+        if (!sources.length && (answer === "未找到相关内容" || !answer)) {
+          result.innerHTML = `
+            ${questionBubble(question)}
+            <div class="no-match">
+              <span class="no-match-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="9"></circle><path d="M12 7v6"></path><path d="M12 17h.01"></path>
+                </svg>
+              </span>
+              <div>
+                <h4>未找到相关内容</h4>
+                <p>没有片段达到当前相似度阈值，系统已直接拒答，没有让模型强行作答。可以换一种问法，或补充相关文档后重建索引。</p>
+              </div>
+            </div>`;
+        } else {
+          result.innerHTML = `
+            ${questionBubble(question)}
+            <article class="answer-card">
+              <div class="answer-label">Grounded Answer</div>
+              <div class="answer-text">${formatAnswer(answer || "未找到相关内容", sources.length)}</div>
+              <div class="answer-foot">以上结论仅依据检索到的资料生成，请展开下方出处核对原文。</div>
+            </article>
+            ${renderSources(sources)}`;
+        }
+        scrollResultIntoView();
+      }
+
+      function renderError(question, message) {
+        emptyState.hidden = true;
+        result.hidden = false;
+        result.innerHTML = `
+          ${questionBubble(question)}
+          <div class="error-card">
+            <strong>这次没有回答成功</strong>
+            ${escapeHtml(message)}
+          </div>`;
+        scrollResultIntoView();
+      }
+
+      function scrollResultIntoView() {
+        if (window.matchMedia("(max-width: 980px)").matches) {
+          document.querySelector(".chat-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      async function ask() {
+        if (state.busy) return;
+        const question = questionInput.value.trim();
+        if (!question) {
+          questionInput.focus();
+          return;
+        }
+
+        setBusy(true);
+        setLoading(askBtn, true);
+        renderLoading(question);
+        try {
+          const data = await api("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          renderAnswer(question, data);
+          questionInput.value = "";
+        } catch (error) {
+          renderError(question, error.message);
+        } finally {
+          setLoading(askBtn, false);
+          setBusy(false);
+          questionInput.focus();
+        }
+      }
+
+      dropzone.addEventListener("click", () => {
+        if (!state.busy) fileInput.click();
+      });
+      dropzone.addEventListener("keydown", (event) => {
+        if ((event.key === "Enter" || event.key === " ") && !state.busy) {
+          event.preventDefault();
+          fileInput.click();
+        }
+      });
+      ["dragenter", "dragover"].forEach((name) => {
+        dropzone.addEventListener(name, (event) => {
+          event.preventDefault();
+          if (!state.busy) dropzone.classList.add("is-dragging");
+        });
+      });
+      ["dragleave", "drop"].forEach((name) => {
+        dropzone.addEventListener(name, (event) => {
+          event.preventDefault();
+          dropzone.classList.remove("is-dragging");
+        });
+      });
+      dropzone.addEventListener("drop", (event) => {
+        if (!state.busy && event.dataTransfer && event.dataTransfer.files.length) {
+          addFiles(Array.from(event.dataTransfer.files));
+        }
+      });
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files.length) {
+          addFiles(Array.from(fileInput.files));
+          fileInput.value = "";
+        }
+      });
+      fileList.addEventListener("click", (event) => {
+        const button = event.target.closest(".file-remove");
+        if (!button || state.busy) return;
+        const index = Number(button.dataset.index);
+        if (Number.isInteger(index) && index >= 0) {
+          state.files.splice(index, 1);
+          renderFiles();
+        }
+      });
+      uploadBtn.addEventListener("click", uploadAndIndex);
+      indexBtn.addEventListener("click", buildIndexOnly);
+      askForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        ask();
+      });
+      questionInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          askForm.requestSubmit();
+        }
+      });
+      result.addEventListener("click", (event) => {
+        const button = event.target.closest(".cite");
+        if (!button) return;
+        const source = document.getElementById(`source-${button.dataset.source}`);
+        if (!source) return;
+        source.open = true;
+        source.scrollIntoView({ behavior: "smooth", block: "center" });
+        source.classList.remove("flash");
+        void source.offsetWidth;
+        source.classList.add("flash");
+        window.setTimeout(() => source.classList.remove("flash"), 1400);
+      });
+
+      renderFiles();
+      refreshHealth();
+      window.setInterval(refreshHealth, 30000);
+    })();
+  </script>
+</body>
+</html>
