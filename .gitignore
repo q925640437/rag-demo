@@ -8,3 +8,7 @@ data/uploads/*
 .DS_Store
 .hf-cache/
 data/*.pdf
+chroma_abs1/
+chroma_probe3/
+
+.idea/
